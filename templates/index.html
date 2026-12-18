@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HK-DigiVerse Video Studio — LTX-Video 2B</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-auth-required="{{ '1' if auth_required else '0' }}">
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <h1>HK-DigiVerse Video Studio</h1>
+        <p class="subtitle">LTX-Video 2B · Text-to-Video &amp; Image-to-Video · <code>{{ model_id }}</code></p>
+      </div>
+      <div class="top-controls">
+        {% if auth_required %}
+        <div class="auth-box">
+          <input id="accessKeyInput" type="password" placeholder="VIDEO_ACCESS_KEY">
+          <button id="saveKeyBtn" type="button" class="btn btn-secondary">Unlock</button>
+        </div>
+        {% endif %}
+        <button id="loadModelBtn" type="button" class="btn btn-primary">Load Model</button>
+        <button id="unloadModelBtn" type="button" class="btn btn-danger">Unload Model</button>
+      </div>
+    </header>
+
+    <section class="status-grid" id="statusGrid">
+      <div class="stat-card">
+        <span class="stat-label">Model State</span>
+        <strong id="modelStateBadge" class="badge badge-idle">unloaded</strong>
+        <small id="dtypeInfo">Not loaded yet (lazy)</small>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">HF Cache</span>
+        <strong id="cacheBadge" class="badge">checking...</strong>
+        <small id="hfHomeText"></small>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">GPU / VRAM</span>
+        <strong id="gpuNameText">—</strong>
+        <small id="vramText">—</small>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Host RAM &amp; Disk</span>
+        <strong id="ramText">—</strong>
+        <small id="diskText">—</small>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+
+    <main class="workspace">
+      <section class="panel form-panel">
+        <div class="mode-tabs" role="tablist">
+          <button type="button" class="mode-tab active" data-mode="text">Text-to-Video</button>
+          <button type="button" class="mode-tab" data-mode="image">Image-to-Video</button>
+        </div>
+
+        <form id="generateForm">
+          <div id="imageUploadGroup" class="field hidden">
+            <label for="imageFile">Reference Image (PNG, JPG, WEBP)</label>
+            <input id="imageFile" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp">
+            <div id="imagePreviewWrap" class="preview-wrap hidden">
+              <img id="imagePreview" alt="Uploaded reference preview">
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="promptInput">Prompt</label>
+            <textarea id="promptInput" rows="4" required placeholder="Describe the scene, subject motion, camera angle, and lighting..."></textarea>
+          </div>
+
+          <div class="field">
+            <label for="negativePromptInput">Negative Prompt</label>
+            <input id="negativePromptInput" type="text" value="{{ default_negative_prompt }}">
+          </div>
+
+          <div class="params-grid">
+            <div class="field">
+              <label for="widthInput">Width (div by 32)</label>
+              <input id="widthInput" type="number" min="128" max="1024" step="32" value="704">
+            </div>
+            <div class="field">
+              <label for="heightInput">Height (div by 32)</label>
+              <input id="heightInput" type="number" min="128" max="1024" step="32" value="480">
+            </div>
+            <div class="field">
+              <label for="framesInput">Frames (8n + 1) <span id="durationHint" class="hint"></span></label>
+              <input id="framesInput" type="number" min="9" max="257" step="8" value="49">
+            </div>
+            <div class="field">
+              <label for="fpsInput">FPS</label>
+              <input id="fpsInput" type="number" min="1" max="60" step="1" value="24">
+            </div>
+            <div class="field">
+              <label for="stepsInput">Steps</label>
+              <input id="stepsInput" type="number" min="1" max="100" step="1" value="30">
+            </div>
+            <div class="field">
+              <label for="guidanceInput">Guidance Scale</label>
+              <input id="guidanceInput" type="number" min="0" max="20" step="0.5" value="3.0">
+            </div>
+            <div class="field">
+              <label for="seedInput">Seed (-1 = random)</label>
+              <input id="seedInput" type="number" min="-1" step="1" value="-1">
+            </div>
+            <div class="field limits-box">
+              <span class="stat-label">Safe Limits</span>
+              <small id="limitsText">Max 704x480 · 97 frames</small>
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <button id="generateBtn" type="submit" class="btn btn-primary btn-lg">Generate Video</button>
+            <button id="cancelBtn" type="button" class="btn btn-secondary hidden">Cancel Job</button>
+          </div>
+        </form>
+
+        <div id="progressBox" class="progress-box hidden">
+          <div class="progress-head">
+            <span id="progressStatus">Queued...</span>
+            <span id="progressTiming">0.0s</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <small id="progressDetail">Step 0 / 0</small>
+        </div>
+      </section>
+
+      <section class="panel output-panel">
+        <h2>Generated Video</h2>
+        <div id="playerPlaceholder" class="player-placeholder">
+          Generated H.264 MP4 videos from LTX-Video 2B will appear here.
+        </div>
+        <div id="playerWrap" class="player-wrap hidden">
+          <video id="videoPlayer" controls playsinline></video>
+          <div class="player-meta">
+            <span id="videoMetaText"></span>
+            <a id="downloadBtn" class="btn btn-primary" download>Download MP4</a>
+          </div>
+        </div>
+
+        <h3>Recent Videos</h3>
+        <ul id="recentList" class="recent-list"></ul>
+      </section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

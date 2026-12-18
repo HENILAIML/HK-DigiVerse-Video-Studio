@@ -1,0 +1,22 @@
+# Secrets and local environment
+.env
+*.local.env
+
+# Runtime data & generated media
+outputs/
+uploads/
+logs/
+
+# Caches & Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+hf_cache/
+.cache/
+
+# Virtual environments & IDE
+.venv/
+venv/
+.vscode/
+.idea/
